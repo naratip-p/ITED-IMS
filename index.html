@@ -1,0 +1,1982 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>ITED-IMS | ระบบคลังวัสดุซ่อมบำรุง</title>
+
+  <!-- ไอคอนและตั้งค่าสำหรับเพิ่มไปยังหน้าจอโฮม (iPhone / Android) -->
+  <link rel="apple-touch-icon" sizes="180x180" href="icon.png">
+  <link rel="icon" type="image/png" href="icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ITED-IMS">
+  <meta name="theme-color" content="#0d6efd">
+
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background-color: #f1f5f9; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .pin-dot { transition: all 0.15s ease; }
+    .card-lift { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+    .card-lift:hover { transform: translateY(-2px); }
+    .card-lift:active { transform: scale(0.98); }
+
+    /* เส้น Progress Bar บางๆ ใต้ Header */
+    @keyframes progressSlide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(250%); }
+    }
+    .progress-bar-runner {
+      width: 40%;
+      animation: progressSlide 1.15s infinite linear;
+    }
+
+    /* สไตล์เฉพาะตอนสั่งพิมพ์ (Print) */
+    @media print {
+      body { background-color: #ffffff !important; padding: 0 !important; margin: 0 !important; }
+      .no-print { display: none !important; }
+      #printStockArea.print-active { display: block !important; width: 100%; }
+      #printHistoryArea.print-active { display: block !important; width: 100%; }
+      @page { size: A4 portrait; margin: 14mm; }
+    }
+  </style>
+</head>
+<body class="text-gray-800 pb-20 md:pb-10">
+
+  <!-- ==========================================
+       ส่วนแสดงผลหน้าจอปกติ (ซ่อนตอนสั่งพิมพ์)
+       ========================================== -->
+  <div class="no-print">
+    <!-- Header Bar -->
+    <header class="bg-gradient-to-r from-[#0d6efd] to-[#0a58ca] text-white shadow-md sticky top-0 z-40">
+      <div class="max-w-6xl mx-auto px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <!-- โลโก้ไอคอนระบบ (ดึงจากไฟล์ icon.png) -->
+          <img src="icon.png" alt="ITED-IMS" class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl shadow-sm object-cover shrink-0 border border-white/25 bg-white/10" onerror="this.style.display='none'">
+
+          <!-- ชื่อระบบแบบ Responsive (มือถือบางสวยไม่ตัดสระ / คอมแสดงชื่อเต็ม) -->
+          <div class="min-w-0 py-0.5">
+            <!-- มือถือ -->
+            <div class="sm:hidden">
+              <h1 class="font-extrabold text-base leading-normal tracking-tight">ITED-IMS</h1>
+              <p class="text-[11px] text-blue-100 leading-normal -mt-0.5">คลังวัสดุซ่อมบำรุง</p>
+            </div>
+            <!-- คอมพิวเตอร์ / แท็บเล็ต -->
+            <div class="hidden sm:block">
+              <h1 class="font-bold text-base md:text-lg leading-normal">ระบบคลังวัสดุซ่อมบำรุงพัสดุ อาคารสถานที่ และสิ่งแวดล้อม (ITED-IMS)</h1>
+              <p class="text-[11px] text-blue-100 leading-normal -mt-0.5">Inventory Management System • เบิก-รับวัสดุ และตรวจสอบยอดคงเหลือ</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ปุ่ม Sync + ปุ่มจัดการ / เมนูชื่อผู้ใช้งาน -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="loadData(true)" id="btnSync" class="bg-white/15 hover:bg-white/25 active:scale-95 text-white p-2.5 rounded-xl transition" title="รีเฟรชข้อมูลล่าสุด">
+            <i class="fa-solid fa-arrows-rotate" id="syncIcon"></i>
+          </button>
+
+          <!-- ปุ่มก่อนใส่ PIN -->
+          <button id="btnManageTrigger" onclick="openPinModal()" class="bg-white text-[#0d6efd] hover:bg-blue-50 active:scale-95 transition font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow-sm flex items-center gap-1.5">
+            <i class="fa-solid fa-lock"></i>
+            <span>จัดการสต๊อก</span>
+          </button>
+
+          <!-- เมนูชื่อผู้ใช้งาน (แสดงเมื่อใส่ PIN แล้ว) -->
+          <div id="userMenuWrapper" class="hidden relative">
+            <button onclick="toggleUserDropdown(event)" class="bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 sm:gap-2 transition border border-white/20">
+              <i class="fa-solid fa-circle-user text-base"></i>
+              <span id="userNameBadge" class="max-w-[95px] sm:max-w-[160px] truncate"></span>
+              <i class="fa-solid fa-chevron-down text-[10px]"></i>
+            </button>
+
+            <!-- Dropdown เมนูย่อย -->
+            <div id="userDropdown" class="hidden absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50 text-gray-800">
+              <div class="px-4 py-2 border-b border-gray-100">
+                <p class="text-[11px] text-gray-400">ผู้ใช้งานปัจจุบัน</p>
+                <p id="dropdownUserName" class="font-bold text-sm text-gray-800 truncate"></p>
+                <span id="dropdownUserRole" class="inline-block mt-0.5 text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold"></span>
+              </div>
+
+              <button onclick="openSubPage('history')" class="w-full text-left px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-blue-50 hover:text-[#0d6efd] flex items-center gap-2.5 transition">
+                <i class="fa-solid fa-clock-rotate-left w-4 text-center text-blue-600"></i>
+                <span>ประวัติรับเข้า-เบิกออก</span>
+              </button>
+
+              <button id="menuAdminMat" onclick="openSubPage('adminMat')" class="hidden w-full text-left px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-amber-50 hover:text-amber-700 flex items-center gap-2.5 transition">
+                <i class="fa-solid fa-pen-to-square w-4 text-center text-amber-600"></i>
+                <span>แก้ไข / ซ่อน / ลบวัสดุ (Admin)</span>
+              </button>
+
+              <button id="menuAdminUsers" onclick="openSubPage('adminUsers')" class="hidden w-full text-left px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-purple-50 hover:text-purple-700 flex items-center gap-2.5 transition">
+                <i class="fa-solid fa-users-gear w-4 text-center text-purple-600"></i>
+                <span>จัดการรหัส PIN (Admin)</span>
+              </button>
+
+              <div class="border-t border-gray-100 mt-1 pt-1">
+                <button onclick="logoutPin()" class="w-full text-left px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition">
+                  <i class="fa-solid fa-right-from-bracket w-4 text-center"></i>
+                  <span>ออกจากโหมดจัดการ</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- เส้น Progress Bar บางๆ ใต้ Header (แสดงเฉพาะตอนซิงก์ข้อมูลเบื้องหลัง) -->
+      <div id="topProgressBar" class="h-[3px] w-full bg-blue-900/25 overflow-hidden opacity-0 transition-opacity duration-300">
+        <div class="h-full bg-sky-300 rounded-full progress-bar-runner"></div>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 mt-5">
+
+      <!-- แถบเมนูหลัก 3 แท็บ -->
+      <div class="bg-white p-1.5 rounded-2xl shadow-sm border border-gray-200/70 grid grid-cols-3 gap-1.5 mb-5">
+        <button onclick="switchMainTab('tx')" id="tab-tx" class="py-2.5 px-2 sm:px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 bg-[#0d6efd] text-white shadow-sm transition">
+          <i class="fa-solid fa-right-left"></i>
+          <span>เบิกออก / รับเข้า</span>
+        </button>
+        <button onclick="switchMainTab('stock')" id="tab-stock" class="py-2.5 px-2 sm:px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 text-gray-600 hover:bg-gray-100 transition">
+          <i class="fa-solid fa-clipboard-list"></i>
+          <span>สรุปยอดคงเหลือ</span>
+        </button>
+        <button onclick="switchMainTab('addMat')" id="tab-addMat" class="py-2.5 px-2 sm:px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 text-gray-600 hover:bg-gray-100 transition">
+          <i class="fa-solid fa-plus-circle"></i>
+          <span>เพิ่มรายการวัสดุ</span>
+        </button>
+      </div>
+
+      <!-- ========================================================
+           TAB 1: เบิกวัสดุออก และ รับวัสดุเข้า (การ์ดกราฟิก 2 ใบ)
+           ======================================================== -->
+      <section id="view-tx" class="space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- การ์ดสีแดง: เบิกวัสดุออก -->
+          <button type="button" id="cardBtnOut" onclick="selectTxMode('เบิกออก')" class="card-lift relative overflow-hidden text-left rounded-3xl p-6 text-white bg-gradient-to-br from-rose-500 via-red-500 to-red-600 shadow-lg shadow-red-500/20 border-4 border-transparent focus:outline-none">
+            <i class="fa-solid fa-dolly absolute -right-4 -bottom-4 text-8xl text-white/10 rotate-[-12deg] pointer-events-none"></i>
+            <div class="relative z-10 flex items-center justify-between gap-4">
+              <div>
+                <span class="inline-block bg-white/20 backdrop-blur-xs text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-2">ลดสต๊อก • อ้างอิงใบแจ้งซ่อม</span>
+                <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight leading-normal">เบิกวัสดุออก</h2>
+                <p class="text-xs sm:text-sm text-red-100 mt-0.5">กดเพื่อบันทึกการเบิกวัสดุไปใช้ในงานซ่อมบำรุง</p>
+              </div>
+              <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-inner">
+                <i class="fa-solid fa-upload text-2xl sm:text-3xl"></i>
+              </div>
+            </div>
+          </button>
+
+          <!-- การ์ดสีเขียว: รับวัสดุเข้า (ใช้ไอคอน fa-download คู่ขนานกับสีแดง) -->
+          <button type="button" id="cardBtnIn" onclick="selectTxMode('รับเข้า')" class="card-lift relative overflow-hidden text-left rounded-3xl p-6 text-white bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-600 shadow-lg shadow-emerald-500/20 border-4 border-transparent focus:outline-none">
+            <i class="fa-solid fa-boxes-packing absolute -right-4 -bottom-4 text-8xl text-white/10 rotate-[10deg] pointer-events-none"></i>
+            <div class="relative z-10 flex items-center justify-between gap-4">
+              <div>
+                <span class="inline-block bg-white/20 backdrop-blur-xs text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-2">เพิ่มสต๊อก • เติมคลังวัสดุ</span>
+                <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight leading-normal">รับวัสดุเข้า</h2>
+                <p class="text-xs sm:text-sm text-emerald-100 mt-0.5">กดเพื่อบันทึกรับวัสดุใหม่หรือเติมสต๊อกเข้าคลัง</p>
+              </div>
+              <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-inner">
+                <i class="fa-solid fa-download text-2xl sm:text-3xl"></i>
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <!-- ฟอร์มกรอกข้อมูล (ซ่อนไว้จนกว่าจะกดเลือกการ์ด) -->
+        <div id="txFormWrapper" class="hidden bg-white p-5 rounded-3xl shadow-sm border border-gray-200/80">
+          <div class="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-gray-100">
+            <h3 id="txFormTitle" class="font-bold text-lg flex items-center gap-2"></h3>
+            <button type="button" onclick="closeTxForm()" class="text-xs font-semibold text-gray-400 hover:text-gray-700 px-2.5 py-1 rounded-lg hover:bg-gray-100 transition">
+              <i class="fa-solid fa-xmark mr-1"></i> ปิดฟอร์ม
+            </button>
+          </div>
+
+          <form id="txForm" onsubmit="handleTxSubmit(event)" class="space-y-4">
+            <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-3">
+              <div>
+                <label class="block text-sm font-bold text-slate-700 mb-1">1. เลือกหมวดหมู่งาน (ใช้ร่วมกันทุกรายการด้านล่าง)</label>
+                <select id="txSharedCategory" onchange="onTxSharedCategoryChange()" class="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-[#0d6efd]">
+                  <option value="ALL">-- แสดงวัสดุทุกหมวดหมู่งาน --</option>
+                  <option value="งานระบบไฟฟ้า">⚡ งานระบบไฟฟ้า</option>
+                  <option value="งานระบบปรับอากาศ">❄️ งานระบบปรับอากาศ</option>
+                  <option value="งานระบบประปาและสุขภัณฑ์">🚰 งานระบบประปาและสุขภัณฑ์</option>
+                  <option value="งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์">💻 งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์</option>
+                  <option value="งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ">🏢 งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ</option>
+                  <option value="งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย">🧯 งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย</option>
+                </select>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label id="refDocLabel" class="block text-sm font-semibold text-gray-700 mb-1">2. เลขที่ใบแจ้งซ่อม *</label>
+                  <input type="text" id="txRefDoc" required placeholder="ระบุเลขที่ใบแจ้งซ่อม (บังคับกรอก)" class="w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-[#0d6efd]">
+                </div>
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-1">3. หมายเหตุเพิ่มเติม (ถ้ามี)</label>
+                  <input type="text" id="txNote" placeholder="เช่น ซ่อมห้องประชุมชั้น 2 / รับของจากร้าน..." class="w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-[#0d6efd]">
+                </div>
+              </div>
+            </div>
+
+            <!-- รายการวัสดุหลายแถว -->
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <label class="text-sm font-bold text-gray-700">รายการวัสดุ (<span id="txRowCount">1</span> รายการ)</label>
+                <button type="button" onclick="addTxRow()" class="text-xs font-bold bg-blue-50 text-[#0d6efd] hover:bg-blue-100 px-3.5 py-2 rounded-xl border border-blue-200 transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-plus"></i> เพิ่มรายการวัสดุ
+                </button>
+              </div>
+
+              <div id="txRowsContainer" class="space-y-3"></div>
+            </div>
+
+            <!-- แถบสรุปก่อนบันทึก -->
+            <div id="txSummaryBar" class="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between">
+              <span><i class="fa-solid fa-circle-check mr-1.5"></i> <span id="txSummaryText">ยืนยันรายการเบิกวัสดุออกทั้งหมด 1 รายการ</span></span>
+            </div>
+
+            <button type="submit" id="btnSubmitTx" class="w-full bg-[#0d6efd] hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-base">
+              <i class="fa-solid fa-floppy-disk"></i> บันทึกรายการทั้งหมด
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           TAB 2: สรุปยอดคงเหลือ (การ์ดกราฟิก 7 ใบ: ทั้งหมด + 6 หมวด)
+           ======================================================== -->
+      <section id="view-stock" class="hidden space-y-5">
+        <div id="stockCategoryCards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+
+        <div id="stockDetailPanel" class="hidden space-y-4">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200/80 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="selectedStockIcon" class="text-xl"></span>
+                <div>
+                  <h3 id="selectedStockTitle" class="font-bold text-gray-800 text-base"></h3>
+                  <p class="text-xs text-gray-500">แสดงเฉพาะรายการวัสดุที่กำลังใช้งาน (เรียงตามรหัสวัสดุ)</p>
+                </div>
+              </div>
+
+              <button type="button" onclick="printStockReport()" class="bg-slate-800 hover:bg-slate-900 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5">
+                <i class="fa-solid fa-print"></i>
+                <span>พิมพ์สรุปยอดคงเหลือ (<span id="printCatBadge">ทั้งหมด</span>)</span>
+              </button>
+            </div>
+
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3.5 text-gray-400"></i>
+              <input type="text" id="searchInput" oninput="renderStockList()" placeholder="ค้นหาชื่อวัสดุ หรือ รหัสวัสดุ (เช่น หลอดไฟ, EL-001)..." class="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0d6efd] focus:bg-white transition">
+            </div>
+          </div>
+
+          <div id="desktopStockTable" class="hidden md:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-600 uppercase">
+                  <th class="py-3.5 px-4 w-28">รหัสวัสดุ</th>
+                  <th class="py-3.5 px-4">รายการวัสดุ</th>
+                  <th class="py-3.5 px-4">หมวดหมู่งาน</th>
+                  <th class="py-3.5 px-4 text-right w-32">คงเหลือ</th>
+                  <th class="py-3.5 px-4 w-24">หน่วย</th>
+                </tr>
+              </thead>
+              <tbody id="stockTableBody" class="divide-y divide-gray-100 text-sm"></tbody>
+            </table>
+          </div>
+
+          <div id="mobileStockCards" class="md:hidden space-y-2.5"></div>
+
+          <div id="emptyStockState" class="hidden bg-white rounded-2xl p-10 text-center shadow-sm border border-gray-100">
+            <i class="fa-solid fa-box-open text-4xl text-gray-300 mb-2"></i>
+            <p class="text-gray-500 font-medium">ไม่พบรายการวัสดุในหมวดหมู่นี้</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           TAB 3: เพิ่มรายการวัสดุใหม่
+           ======================================================== -->
+      <section id="view-addMat" class="hidden">
+        <div class="bg-white p-5 rounded-3xl shadow-sm border border-gray-200/80">
+          <h3 class="font-bold text-lg text-gray-800 mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-box-open text-emerald-600"></i> เพิ่มรายการวัสดุใหม่เข้าระบบ
+          </h3>
+
+          <form id="newMatForm" onsubmit="handleNewMaterialSubmit(event)" class="space-y-4">
+            <div class="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200 space-y-1.5">
+              <label class="block text-sm font-bold text-emerald-800">1. เลือกหมวดหมู่งาน (สำหรับรายการวัสดุใหม่ทั้งหมดด้านล่าง) *</label>
+              <select id="newMatSharedCategory" onchange="onNewMatCategoryChange()" required class="w-full p-2.5 bg-white border border-emerald-300 rounded-xl text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-emerald-500">
+                <option value="งานระบบไฟฟ้า">⚡ งานระบบไฟฟ้า (รหัส EL-XXX)</option>
+                <option value="งานระบบปรับอากาศ">❄️ งานระบบปรับอากาศ (รหัส AC-XXX)</option>
+                <option value="งานระบบประปาและสุขภัณฑ์">🚰 งานระบบประปาและสุขภัณฑ์ (รหัส PL-XXX)</option>
+                <option value="งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์">💻 งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์ (รหัส IT-XXX)</option>
+                <option value="งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ">🏢 งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ (รหัส BD-XXX)</option>
+                <option value="งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย">🧯 งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย (รหัส SF-XXX)</option>
+              </select>
+              <p class="text-xs text-emerald-700"><i class="fa-solid fa-circle-info"></i> หากเว้นว่างช่องรหัส ระบบจะรันรหัสตัวย่อตามหมวดหมู่ให้อัตโนมัติ (เช่น <strong id="prefixExampleText">EL-001</strong>)</p>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <label class="text-sm font-bold text-gray-700">รายการวัสดุใหม่ (<span id="newMatRowCount">1</span> รายการ)</label>
+              <button type="button" onclick="addNewMatRow()" class="text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 px-3.5 py-2 rounded-xl border border-emerald-200 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-plus"></i> เพิ่มแถววัสดุ
+              </button>
+            </div>
+
+            <div id="newMatRowsContainer" class="space-y-2.5"></div>
+
+            <button type="submit" id="btnSubmitNewMat" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-base">
+              <i class="fa-solid fa-floppy-disk"></i> บันทึกรายการวัสดุใหม่ทั้งหมด
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SUB-PAGE 1: ประวัติรับเข้า-เบิกออก
+           ======================================================== -->
+      <section id="view-history" class="hidden space-y-4">
+        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200/80 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-lg text-gray-800 flex items-center gap-2">
+                <i class="fa-solid fa-clock-rotate-left text-[#0d6efd]"></i> ประวัติรับเข้า-เบิกออก
+              </h2>
+              <p class="text-xs text-gray-500">เลือกกรองหมวดหมู่ ช่วงวันที่ หรือติ๊กเลือกเฉพาะรายการเพื่อสั่งพิมพ์ (เจ้าของรหัส/Admin ลบประวัติเพื่อคืนยอดสต๊อกได้)</p>
+            </div>
+            <button type="button" onclick="printHistoryReport()" class="bg-slate-800 hover:bg-slate-900 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5">
+              <i class="fa-solid fa-print"></i>
+              <span id="btnPrintHistoryLabel">พิมพ์ประวัติทั้งหมดที่กรอง</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+            <div>
+              <label class="block text-[11px] font-bold text-gray-600 mb-1">หมวดหมู่งาน</label>
+              <select id="histCategoryFilter" onchange="renderHistoryList()" class="w-full p-2 bg-white border border-gray-300 rounded-xl text-xs sm:text-sm">
+                <option value="ALL">-- ทุกหมวดหมู่งาน --</option>
+                <option value="งานระบบไฟฟ้า">⚡ งานระบบไฟฟ้า</option>
+                <option value="งานระบบปรับอากาศ">❄️ งานระบบปรับอากาศ</option>
+                <option value="งานระบบประปาและสุขภัณฑ์">🚰 งานระบบประปาและสุขภัณฑ์</option>
+                <option value="งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์">💻 งานระบบเครือข่ายฯ</option>
+                <option value="งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ">🏢 งานอาคารสถานที่ฯ</option>
+                <option value="งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย">🧯 งานรักษาความปลอดภัยฯ</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-gray-600 mb-1">ประเภทรายการ</label>
+              <select id="histTypeFilter" onchange="renderHistoryList()" class="w-full p-2 bg-white border border-gray-300 rounded-xl text-xs sm:text-sm">
+                <option value="ALL">-- ทุกประเภท --</option>
+                <option value="เบิกออก">เบิกออก</option>
+                <option value="รับเข้า">รับเข้า</option>
+                <option value="ปรับยอด">ปรับยอด</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-gray-600 mb-1">ตั้งแต่วันที่</label>
+              <input type="date" id="histDateFrom" onchange="renderHistoryList()" class="w-full p-2 bg-white border border-gray-300 rounded-xl text-xs sm:text-sm">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-gray-600 mb-1">ถึงวันที่</label>
+              <input type="date" id="histDateTo" onchange="renderHistoryList()" class="w-full p-2 bg-white border border-gray-300 rounded-xl text-xs sm:text-sm">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="relative flex-1 min-w-[200px]">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-400 text-xs"></i>
+              <input type="text" id="searchHistoryInput" oninput="renderHistoryList()" placeholder="ค้นหาเลขที่ใบแจ้งซ่อม, ชื่อวัสดุ, ผู้ทำรายการ..." class="w-full pl-8 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0d6efd]">
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="toggleSelectAllHistory(true)" class="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-xl border border-blue-200 transition">เลือกทั้งหมด</button>
+              <button type="button" onclick="toggleSelectAllHistory(false)" class="text-xs font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-xl transition">ล้างที่เลือก</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="historyContainer" class="space-y-2.5"></div>
+      </section>
+
+      <!-- ========================================================
+           SUB-PAGE 2: แก้ไข / ซ่อน / ลบวัสดุ (Admin)
+           ======================================================== -->
+      <section id="view-adminMat" class="hidden bg-white p-5 rounded-3xl shadow-sm border border-gray-200/80 space-y-4">
+        <div>
+          <h3 class="font-bold text-lg text-gray-800 flex items-center gap-2">
+            <i class="fa-solid fa-pen-to-square text-amber-600"></i> แก้ไข / ซ่อน / ลบรายการวัสดุ (Admin)
+          </h3>
+          <p class="text-xs text-gray-500">แก้ไขชื่อ หมวดหมู่ หน่วยนับ ยอดคงเหลือ หรือกดซ่อนวัสดุที่เลิกใช้งานแล้วออกจากตัวเลือกเบิก-รับ</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-amber-50/60 p-3.5 rounded-2xl border border-amber-200/70">
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">กรองตามหมวดหมู่งาน</label>
+            <select id="adminMatCategoryFilter" onchange="renderAdminMaterialList()" class="w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm">
+              <option value="ALL">-- แสดงทุกหมวดหมู่งาน --</option>
+              <option value="งานระบบไฟฟ้า">⚡ งานระบบไฟฟ้า</option>
+              <option value="งานระบบปรับอากาศ">❄️ งานระบบปรับอากาศ</option>
+              <option value="งานระบบประปาและสุขภัณฑ์">🚰 งานระบบประปาและสุขภัณฑ์</option>
+              <option value="งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์">💻 งานระบบเครือข่ายฯ</option>
+              <option value="งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ">🏢 งานอาคารสถานที่ฯ</option>
+              <option value="งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย">🧯 งานรักษาความปลอดภัยฯ</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">สถานะการใช้งาน</label>
+            <select id="adminMatStatusFilter" onchange="renderAdminMaterialList()" class="w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm">
+              <option value="ใช้งาน">กำลังใช้งาน</option>
+              <option value="ซ่อน">ซ่อนอยู่</option>
+              <option value="ALL">ทั้งหมด</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">ค้นหาชื่อวัสดุ / รหัสวัสดุ</label>
+            <input type="text" id="adminMatSearchInput" oninput="renderAdminMaterialList()" placeholder="พิมพ์คำค้นหา..." class="w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm">
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-gray-100 rounded-2xl">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-gray-50 border-b text-xs font-bold text-gray-600">
+                <th class="py-3 px-3">รหัส</th>
+                <th class="py-3 px-3">ชื่อวัสดุ</th>
+                <th class="py-3 px-3 hidden sm:table-cell">หมวดหมู่งาน</th>
+                <th class="py-3 px-3 text-right">คงเหลือ</th>
+                <th class="py-3 px-3 text-right">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="adminMaterialsTableBody" class="divide-y divide-gray-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================================
+           SUB-PAGE 3: จัดการรหัส PIN (Admin)
+           ======================================================== -->
+      <section id="view-adminUsers" class="hidden bg-white p-5 rounded-3xl shadow-sm border border-gray-200/80 space-y-5">
+        <div>
+          <h3 class="font-bold text-lg text-gray-800 flex items-center gap-2">
+            <i class="fa-solid fa-user-shield text-purple-600"></i> จัดการรหัส PIN ผู้ใช้งาน (Admin)
+          </h3>
+          <p class="text-xs text-gray-500">เพิ่มหรือลบรหัส PIN 4 หลักสำหรับเจ้าหน้าที่เบิก-รับวัสดุ</p>
+        </div>
+
+        <form onsubmit="handleAddUser(event)" class="bg-purple-50/60 p-4 rounded-2xl border border-purple-100 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">รหัส PIN 4 หลัก *</label>
+            <input type="text" id="addUserPin" maxlength="4" pattern="\d{4}" required placeholder="เช่น 1234" class="w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm text-center font-bold tracking-widest">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-gray-700 mb-1">ชื่อ-นามสกุล เจ้าหน้าที่ *</label>
+            <input type="text" id="addUserName" required placeholder="ระบุชื่อ-นามสกุล" class="w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm">
+          </div>
+          <button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm transition">
+            <i class="fa-solid fa-user-plus mr-1"></i> เพิ่มรหัส
+          </button>
+        </form>
+
+        <div class="overflow-x-auto border border-gray-100 rounded-2xl">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-gray-50 border-b text-xs font-bold text-gray-600">
+                <th class="py-2.5 px-3">รหัส PIN</th>
+                <th class="py-2.5 px-3">ชื่อ-นามสกุล</th>
+                <th class="py-2.5 px-3">สิทธิ์</th>
+                <th class="py-2.5 px-3 text-right">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody" class="divide-y divide-gray-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- MODAL: กรอกรหัส PIN 4 หลัก -->
+    <div id="pinModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+      <div class="bg-white rounded-3xl max-w-xs w-full p-6 shadow-2xl text-center">
+        <div class="w-12 h-12 bg-blue-100 text-[#0d6efd] rounded-full flex items-center justify-center mx-auto mb-3 text-xl">
+          <i class="fa-solid fa-key"></i>
+        </div>
+        <h3 class="font-bold text-lg text-gray-800">ใส่รหัส PIN 4 หลัก</h3>
+        <p class="text-xs text-gray-500 mb-4">กรอกรหัสประจำตัวเพื่อทำรายการจัดการสต๊อก</p>
+
+        <div class="flex justify-center gap-3 mb-5">
+          <div id="dot-0" class="pin-dot w-4 h-4 rounded-full border-2 border-gray-300"></div>
+          <div id="dot-1" class="pin-dot w-4 h-4 rounded-full border-2 border-gray-300"></div>
+          <div id="dot-2" class="pin-dot w-4 h-4 rounded-full border-2 border-gray-300"></div>
+          <div id="dot-3" class="pin-dot w-4 h-4 rounded-full border-2 border-gray-300"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 mb-4">
+          <button type="button" onclick="pressPin('1')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">1</button>
+          <button type="button" onclick="pressPin('2')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">2</button>
+          <button type="button" onclick="pressPin('3')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">3</button>
+          <button type="button" onclick="pressPin('4')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">4</button>
+          <button type="button" onclick="pressPin('5')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">5</button>
+          <button type="button" onclick="pressPin('6')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">6</button>
+          <button type="button" onclick="pressPin('7')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">7</button>
+          <button type="button" onclick="pressPin('8')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">8</button>
+          <button type="button" onclick="pressPin('9')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">9</button>
+          <button type="button" onclick="closePinModal()" class="py-3.5 text-gray-500 hover:bg-gray-100 rounded-2xl font-semibold text-sm transition">ยกเลิก</button>
+          <button type="button" onclick="pressPin('0')" class="py-3.5 bg-gray-100 hover:bg-gray-200 active:bg-blue-100 rounded-2xl font-bold text-xl transition">0</button>
+          <button type="button" onclick="backspacePin()" class="py-3.5 text-red-500 hover:bg-red-50 rounded-2xl font-bold text-lg transition"><i class="fa-solid fa-delete-left"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       PRINT AREA 1: รายงานสรุปยอดคงเหลือ
+       ========================================== -->
+  <div id="printStockArea" class="hidden text-black">
+    <div class="border-b-2 border-gray-800 pb-3 mb-4">
+      <h2 class="text-lg font-bold">รายงานสรุปยอดคงเหลือคลังวัสดุซ่อมบำรุง (ITED-IMS)</h2>
+      <p class="text-sm text-gray-700">ระบบคลังวัสดุซ่อมบำรุงพัสดุ อาคารสถานที่ และสิ่งแวดล้อม</p>
+      <div class="mt-2 bg-gray-100 px-3 py-1.5 rounded text-sm">
+        <strong>หมวดหมู่งาน:</strong> <span id="printStockCategoryTitle">ทั้งหมด</span>
+        <span id="printStockSearchNote" class="text-xs text-gray-600 ml-2"></span>
+      </div>
+    </div>
+
+    <table class="w-full border-collapse border border-gray-400 text-xs">
+      <thead>
+        <tr class="bg-gray-200">
+          <th class="border border-gray-400 py-2 px-2 text-center whitespace-nowrap w-1">ลำดับ</th>
+          <th class="border border-gray-400 py-2 px-2 text-center whitespace-nowrap w-1">รหัสวัสดุ</th>
+          <th class="border border-gray-400 py-2 px-3 text-left">รายการวัสดุ</th>
+          <th class="border border-gray-400 py-2 px-2 text-left whitespace-nowrap w-1">หมวดหมู่งาน</th>
+          <th class="border border-gray-400 py-2 px-2 text-right whitespace-nowrap w-1">คงเหลือ</th>
+          <th class="border border-gray-400 py-2 px-2 text-center whitespace-nowrap w-1">หน่วยนับ</th>
+        </tr>
+      </thead>
+      <tbody id="printStockTableBody"></tbody>
+    </table>
+
+    <div class="mt-4 flex justify-between items-start text-xs text-gray-700">
+      <div>รวมรายการวัสดุทั้งหมด <strong id="printStockTotalItems">0</strong> รายการ</div>
+      <div class="text-right space-y-0.5">
+        <p><strong>วันที่พิมพ์:</strong> <span id="printStockDateTime"></span></p>
+        <p><strong>ผู้พิมพ์รายงาน:</strong> <span id="printStockUser">-</span></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       PRINT AREA 2: รายงานประวัติรับเข้า-เบิกออก
+       ========================================== -->
+  <div id="printHistoryArea" class="hidden text-black">
+    <div class="border-b-2 border-gray-800 pb-3 mb-4">
+      <h2 class="text-lg font-bold">รายงานประวัติการรับเข้า-เบิกออกวัสดุซ่อมบำรุง (ITED-IMS)</h2>
+      <p class="text-sm text-gray-700">ระบบคลังวัสดุซ่อมบำรุงพัสดุ อาคารสถานที่ และสิ่งแวดล้อม</p>
+      <div class="mt-2 bg-gray-100 px-3 py-1.5 rounded text-xs">
+        <strong>เงื่อนไขรายงาน:</strong> <span id="printHistoryFilterDesc">ทั้งหมด</span>
+      </div>
+    </div>
+
+    <table class="w-full border-collapse border border-gray-400 text-[11px]">
+      <thead>
+        <tr class="bg-gray-200">
+          <th class="border border-gray-400 py-1.5 px-1.5 text-center whitespace-nowrap w-1">ลำดับ</th>
+          <th class="border border-gray-400 py-1.5 px-1.5 text-center whitespace-nowrap w-1">วันที่-เวลา</th>
+          <th class="border border-gray-400 py-1.5 px-1.5 text-center whitespace-nowrap w-1">ประเภท</th>
+          <th class="border border-gray-400 py-1.5 px-1.5 text-center whitespace-nowrap w-1">เลขที่ใบแจ้งซ่อม</th>
+          <th class="border border-gray-400 py-1.5 px-2 text-left">รายการวัสดุ</th>
+          <th class="border border-gray-400 py-1.5 px-1.5 text-right whitespace-nowrap w-1">จำนวน</th>
+          <th class="border border-gray-400 py-1.5 px-1.5 text-left whitespace-nowrap w-1">ผู้ทำรายการ</th>
+        </tr>
+      </thead>
+      <tbody id="printHistoryTableBody"></tbody>
+    </table>
+
+    <div class="mt-4 flex justify-between items-start text-xs text-gray-700">
+      <div>รวมรายการประวัติทั้งหมด <strong id="printHistoryTotalItems">0</strong> รายการ</div>
+      <div class="text-right space-y-0.5">
+        <p><strong>วันที่พิมพ์:</strong> <span id="printHistoryDateTime"></span></p>
+        <p><strong>ผู้พิมพ์รายงาน:</strong> <span id="printHistoryUser">-</span></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // URL ของ Google Apps Script API หลังบ้าน
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxa5-ApoRxw5zZkPzJ3xrBBMw9UxGrBIX7movZum7SA9vmiFdMF69oO3njP2ulml9UY5w/exec';
+
+    const SESSION_STORAGE_KEY = 'ITED_IMS_AUTH_USER';
+    const DATA_CACHE_KEY = 'ITED_IMS_DATA_CACHE_V1';
+
+    const CATEGORIES = [
+      'งานระบบไฟฟ้า',
+      'งานระบบปรับอากาศ',
+      'งานระบบประปาและสุขภัณฑ์',
+      'งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์',
+      'งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ',
+      'งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย'
+    ];
+
+    const CATEGORY_PREFIX_MAP = {
+      'งานระบบไฟฟ้า': 'EL',
+      'งานระบบปรับอากาศ': 'AC',
+      'งานระบบประปาและสุขภัณฑ์': 'PL',
+      'งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์': 'IT',
+      'งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ': 'BD',
+      'งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย': 'SF'
+    };
+
+    const CATEGORY_META = [
+      { key: 'ALL', label: 'ทั้งหมด', shortLabel: 'ทั้งหมด', icon: '📦', fa: 'fa-layer-group', grad: 'from-blue-600 to-indigo-600', shadow: 'shadow-blue-500/20' },
+      { key: 'งานระบบไฟฟ้า', label: 'งานระบบไฟฟ้า', shortLabel: '⚡', icon: '⚡', fa: 'fa-bolt', grad: 'from-amber-400 to-orange-500', shadow: 'shadow-amber-500/20' },
+      { key: 'งานระบบปรับอากาศ', label: 'งานระบบปรับอากาศ', shortLabel: '❄️', icon: '❄️', fa: 'fa-snowflake', grad: 'from-sky-400 to-cyan-600', shadow: 'shadow-sky-500/20' },
+      { key: 'งานระบบประปาและสุขภัณฑ์', label: 'งานระบบประปาและสุขภัณฑ์', shortLabel: '🚰', icon: '🚰', fa: 'fa-faucet-drip', grad: 'from-teal-400 to-emerald-600', shadow: 'shadow-teal-500/20' },
+      { key: 'งานระบบเครือข่ายอินเตอร์เน็ต คอมพิวเตอร์ และโทรศัพท์', label: 'เครือข่าย คอมฯ และโทรศัพท์', shortLabel: '💻', icon: '💻', fa: 'fa-network-wired', grad: 'from-violet-500 to-purple-600', shadow: 'shadow-purple-500/20' },
+      { key: 'งานอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ', label: 'อาคารสถานที่ฯ และยานพาหนะ', shortLabel: '🏢', icon: '🏢', fa: 'fa-building', grad: 'from-slate-500 to-slate-700', shadow: 'shadow-slate-500/20' },
+      { key: 'งานระบบรักษาความปลอดภัยและป้องกันอัคคีภัย', label: 'รักษาความปลอดภัยและอัคคีภัย', shortLabel: '🧯', icon: '🧯', fa: 'fa-fire-extinguisher', grad: 'from-rose-500 to-red-600', shadow: 'shadow-rose-500/20' }
+    ];
+
+    let allMaterials = [];
+    let allTransactions = [];
+    let currentUser = null;
+    let pinBuffer = '';
+    let pendingActionAfterPin = null;
+
+    let activeTxMode = null;
+    let selectedStockCategory = null;
+    let selectedHistoryIds = new Set();
+
+    // ==========================================
+    // ฟังก์ชันเชื่อมต่อ Google Apps Script JSON API
+    // ==========================================
+    async function apiGet(action, params = {}) {
+      const qs = new URLSearchParams({ action, ...params, _t: Date.now() }).toString();
+      const res = await fetch(`${API_URL}?${qs}`, { method: 'GET', redirect: 'follow' });
+      if (!res.ok) throw new Error('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+      return res.json();
+    }
+
+    async function apiPost(action, payload = {}) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, ...payload })
+      });
+      if (!res.ok) throw new Error('ไม่สามารถบันทึกข้อมูลได้');
+      return res.json();
+    }
+
+    function setTopProgress(show) {
+      const bar = document.getElementById('topProgressBar');
+      const syncIcon = document.getElementById('syncIcon');
+      if (show) {
+        bar.classList.remove('opacity-0');
+        bar.classList.add('opacity-100');
+        syncIcon.classList.add('fa-spin');
+      } else {
+        bar.classList.remove('opacity-100');
+        bar.classList.add('opacity-0');
+        syncIcon.classList.remove('fa-spin');
+      }
+    }
+
+    function saveDataCache() {
+      try {
+        localStorage.setItem(DATA_CACHE_KEY, JSON.stringify({
+          materials: allMaterials,
+          transactions: allTransactions
+        }));
+      } catch (e) {}
+    }
+
+    function restoreDataCache() {
+      try {
+        const cached = localStorage.getItem(DATA_CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          allMaterials = parsed.materials || [];
+          allTransactions = parsed.transactions || [];
+          renderAllViews();
+        }
+      } catch (e) {}
+    }
+
+    function renderAllViews() {
+      renderStockCategoryCards();
+      if (selectedStockCategory) renderStockList();
+      refreshAllTxDropdowns();
+      renderHistoryList();
+      renderAdminMaterialList();
+      onNewMatCategoryChange();
+    }
+
+    function cleanNum(val) {
+      return Math.round((Number(val) + Number.EPSILON) * 10000) / 10000;
+    }
+
+    function getActiveMaterials() {
+      return allMaterials.filter(m => m.status !== 'ซ่อน');
+    }
+
+    window.onload = function() {
+      initMultiRows();
+      restoreDataCache();     // แสดงข้อมูลจาก Cache ทันที (0 วินาที)
+      restoreSavedSession();  // คืนค่า Session PIN เดิม
+      loadData(false);        // แอบดึงข้อมูลล่าสุดจาก Google Sheets เบื้องหลังพร้อมเส้น Progress Bar
+
+      document.addEventListener('click', function(e) {
+        const wrapper = document.getElementById('userMenuWrapper');
+        const dropdown = document.getElementById('userDropdown');
+        if (wrapper && dropdown && !wrapper.contains(e.target)) {
+          dropdown.classList.add('hidden');
+        }
+      });
+    };
+
+    async function restoreSavedSession() {
+      try {
+        const savedJson = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (savedJson) {
+          const parsed = JSON.parse(savedJson);
+          if (parsed && parsed.pin) {
+            currentUser = parsed;
+            updateAuthUI();
+            const res = await apiGet('verifyPin', { pin: parsed.pin });
+            if (res && res.success) {
+              currentUser = res;
+              localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(res));
+              updateAuthUI();
+            } else {
+              logoutPin();
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    function initMultiRows() {
+      document.getElementById('txRowsContainer').innerHTML = '';
+      addTxRow();
+      document.getElementById('newMatRowsContainer').innerHTML = '';
+      addNewMatRow();
+    }
+
+    async function loadData(isManualSync = false) {
+      setTopProgress(true);
+      try {
+        const res = await apiGet('getInitialData');
+        if (res && res.success) {
+          allMaterials = res.materials || [];
+          allTransactions = res.transactions || [];
+          saveDataCache();
+          renderAllViews();
+          if (isManualSync) {
+            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'อัปเดตข้อมูลล่าสุดแล้ว', showConfirmButton: false, timer: 1400 });
+          }
+        } else if (isManualSync) {
+          Swal.fire('เกิดข้อผิดพลาด', (res && res.message) || 'โหลดข้อมูลไม่สำเร็จ', 'error');
+        }
+      } catch (err) {
+        if (isManualSync) Swal.fire('เชื่อมต่อไม่สำเร็จ', err.message, 'error');
+      } finally {
+        setTopProgress(false);
+      }
+    }
+
+    // ==========================================
+    // การสลับแท็บหลักและหน้าย่อย
+    // ==========================================
+    function hideAllViews() {
+      ['tx', 'stock', 'addMat', 'history', 'adminMat', 'adminUsers'].forEach(v => {
+        const el = document.getElementById('view-' + v);
+        if (el) el.classList.add('hidden');
+      });
+      ['tx', 'stock', 'addMat'].forEach(t => {
+        const btn = document.getElementById('tab-' + t);
+        if (btn) {
+          btn.classList.remove('bg-[#0d6efd]', 'text-white', 'shadow-sm');
+          btn.classList.add('text-gray-600', 'hover:bg-gray-100');
+        }
+      });
+    }
+
+    function switchMainTab(tab) {
+      if (tab === 'addMat' && !currentUser) {
+        pendingActionAfterPin = () => switchMainTab('addMat');
+        openPinModal();
+        return;
+      }
+
+      hideAllViews();
+      document.getElementById('view-' + tab).classList.remove('hidden');
+      const activeBtn = document.getElementById('tab-' + tab);
+      activeBtn.classList.add('bg-[#0d6efd]', 'text-white', 'shadow-sm');
+      activeBtn.classList.remove('text-gray-600', 'hover:bg-gray-100');
+
+      if (tab === 'stock') renderStockCategoryCards();
+      else if (tab === 'addMat') onNewMatCategoryChange();
+    }
+
+    function toggleUserDropdown(e) {
+      e.stopPropagation();
+      document.getElementById('userDropdown').classList.toggle('hidden');
+    }
+
+    function openSubPage(page) {
+      document.getElementById('userDropdown').classList.add('hidden');
+      if (!currentUser) return openPinModal();
+      if ((page === 'adminMat' || page === 'adminUsers') && currentUser.role !== 'Admin') return;
+
+      hideAllViews();
+      document.getElementById('view-' + page).classList.remove('hidden');
+
+      if (page === 'history') renderHistoryList();
+      if (page === 'adminMat') renderAdminMaterialList();
+      if (page === 'adminUsers') loadUsersTable();
+    }
+
+    // ==========================================
+    // ระบบ PIN 4 หลัก
+    // ==========================================
+    function openPinModal() {
+      pinBuffer = '';
+      updatePinDots();
+      const modal = document.getElementById('pinModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closePinModal() {
+      pendingActionAfterPin = null;
+      const modal = document.getElementById('pinModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function pressPin(num) {
+      if (pinBuffer.length < 4) {
+        pinBuffer += num;
+        updatePinDots();
+        if (pinBuffer.length === 4) {
+          checkPinWithServer(pinBuffer);
+        }
+      }
+    }
+
+    function backspacePin() {
+      pinBuffer = pinBuffer.slice(0, -1);
+      updatePinDots();
+    }
+
+    function updatePinDots() {
+      for (let i = 0; i < 4; i++) {
+        const dot = document.getElementById('dot-' + i);
+        if (i < pinBuffer.length) {
+          dot.classList.add('bg-[#0d6efd]', 'border-[#0d6efd]', 'scale-110');
+          dot.classList.remove('border-gray-300');
+        } else {
+          dot.classList.remove('bg-[#0d6efd]', 'border-[#0d6efd]', 'scale-110');
+          dot.classList.add('border-gray-300');
+        }
+      }
+    }
+
+    document.addEventListener('keydown', function(e) {
+      const modal = document.getElementById('pinModal');
+      if (!modal.classList.contains('hidden')) {
+        if (e.key >= '0' && e.key <= '9') pressPin(e.key);
+        else if (e.key === 'Backspace') backspacePin();
+        else if (e.key === 'Escape') closePinModal();
+      }
+    });
+
+    async function checkPinWithServer(pin) {
+      Swal.fire({ title: 'กำลังตรวจสอบรหัส...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      try {
+        const res = await apiGet('verifyPin', { pin });
+        Swal.close();
+        if (res.success) {
+          currentUser = res;
+          try { localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(res)); } catch (e) {}
+          const nextAction = pendingActionAfterPin;
+          closePinModal();
+          updateAuthUI();
+          Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `สวัสดีคุณ ${res.name}`, timer: 1600, showConfirmButton: false });
+          if (typeof nextAction === 'function') nextAction();
+        } else {
+          pinBuffer = '';
+          updatePinDots();
+          Swal.fire({ icon: 'error', title: 'รหัส PIN ไม่ถูกต้อง', timer: 1400, showConfirmButton: false });
+        }
+      } catch (err) {
+        pinBuffer = '';
+        updatePinDots();
+        Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+      }
+    }
+
+    function updateAuthUI() {
+      if (currentUser) {
+        document.getElementById('btnManageTrigger').classList.add('hidden');
+        document.getElementById('userMenuWrapper').classList.remove('hidden');
+        document.getElementById('userNameBadge').innerText = currentUser.name;
+        document.getElementById('dropdownUserName').innerText = currentUser.name;
+        document.getElementById('dropdownUserRole').innerText = currentUser.role;
+
+        if (currentUser.role === 'Admin') {
+          document.getElementById('menuAdminMat').classList.remove('hidden');
+          document.getElementById('menuAdminUsers').classList.remove('hidden');
+        } else {
+          document.getElementById('menuAdminMat').classList.add('hidden');
+          document.getElementById('menuAdminUsers').classList.add('hidden');
+        }
+      } else {
+        document.getElementById('btnManageTrigger').classList.remove('hidden');
+        document.getElementById('userMenuWrapper').classList.add('hidden');
+      }
+    }
+
+    function logoutPin() {
+      currentUser = null;
+      activeTxMode = null;
+      try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+      document.getElementById('userDropdown').classList.add('hidden');
+      updateAuthUI();
+      closeTxForm();
+      switchMainTab('tx');
+    }
+
+    // ==========================================
+    // TAB 1: เบิกวัสดุออก / รับวัสดุเข้า
+    // ==========================================
+    function selectTxMode(mode) {
+      if (!currentUser) {
+        pendingActionAfterPin = () => selectTxMode(mode);
+        openPinModal();
+        return;
+      }
+
+      activeTxMode = mode;
+      const cardOut = document.getElementById('cardBtnOut');
+      const cardIn = document.getElementById('cardBtnIn');
+      const formWrapper = document.getElementById('txFormWrapper');
+      const titleEl = document.getElementById('txFormTitle');
+      const refLabel = document.getElementById('refDocLabel');
+      const refInput = document.getElementById('txRefDoc');
+      const submitBtn = document.getElementById('btnSubmitTx');
+
+      if (mode === 'เบิกออก') {
+        cardOut.classList.add('border-yellow-300', 'ring-4', 'ring-red-200');
+        cardIn.classList.remove('border-yellow-300', 'ring-4', 'ring-emerald-200');
+        titleEl.innerHTML = `<span class="w-8 h-8 rounded-xl bg-red-100 text-red-600 flex items-center justify-center"><i class="fa-solid fa-upload"></i></span> <span class="text-red-700">บันทึกเบิกวัสดุออก (ลดสต๊อก)</span>`;
+        refLabel.innerText = '2. เลขที่ใบแจ้งซ่อม *';
+        refInput.placeholder = 'ระบุเลขที่ใบแจ้งซ่อม (บังคับกรอก)';
+        refInput.required = true;
+        submitBtn.className = 'w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-base';
+      } else {
+        cardIn.classList.add('border-yellow-300', 'ring-4', 'ring-emerald-200');
+        cardOut.classList.remove('border-yellow-300', 'ring-4', 'ring-red-200');
+        titleEl.innerHTML = `<span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-download"></i></span> <span class="text-emerald-700">บันทึกรับวัสดุเข้า (เพิ่มสต๊อก)</span>`;
+        refLabel.innerText = '2. เลขที่ใบแจ้งซ่อม/สั่งสต๊อก (ถ้ามี)';
+        refInput.placeholder = 'เช่น RP-001, PO-001 หรือ เว้นว่างได้';
+        refInput.required = false;
+        submitBtn.className = 'w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-base';
+      }
+
+      formWrapper.classList.remove('hidden');
+      refreshAllTxDropdowns();
+      updateTxSummaryBar();
+      formWrapper.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function closeTxForm() {
+      activeTxMode = null;
+      document.getElementById('txFormWrapper').classList.add('hidden');
+      document.getElementById('cardBtnOut').classList.remove('border-yellow-300', 'ring-4', 'ring-red-200');
+      document.getElementById('cardBtnIn').classList.remove('border-yellow-300', 'ring-4', 'ring-emerald-200');
+    }
+
+    function buildMaterialOptionsHtml(catFilter, searchKw = '', selectedVal = '') {
+      let html = '<option value="">-- เลือกรายการวัสดุ --</option>';
+      const kw = searchKw.toLowerCase().trim();
+      const activeList = getActiveMaterials();
+
+      const filtered = activeList.filter(m => {
+        const matchCat = catFilter === 'ALL' || m.category === catFilter;
+        const matchKw = !kw || m.name.toLowerCase().includes(kw) || m.id.toLowerCase().includes(kw);
+        return matchCat && matchKw;
+      });
+
+      filtered.forEach(m => {
+        const isOutOfStock = activeTxMode === 'เบิกออก' && m.stock <= 0;
+        const disabledAttr = isOutOfStock ? 'disabled' : '';
+        const sel = (m.id === selectedVal && !isOutOfStock) ? 'selected' : '';
+        const formattedStock = m.stock.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        const stockText = isOutOfStock ? 'หมดสต๊อก' : `คงเหลือ: ${formattedStock} ${m.unit}`;
+        html += `<option value="${m.id}" ${disabledAttr} ${sel}>[${m.id}] ${m.name} (${stockText})</option>`;
+      });
+      return html;
+    }
+
+    function onTxSharedCategoryChange() {
+      refreshAllTxDropdowns();
+    }
+
+    function addTxRow() {
+      const container = document.getElementById('txRowsContainer');
+      const sharedCat = document.getElementById('txSharedCategory').value;
+      const rowDiv = document.createElement('div');
+      rowDiv.className = 'tx-item-row bg-slate-50/90 p-3.5 rounded-2xl border border-slate-200 space-y-2.5';
+
+      rowDiv.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-gray-400 text-xs"></i>
+            <input type="text" oninput="onTxRowSearch(this)" placeholder="พิมพ์ค้นหาชื่อหรือรหัสวัสดุเพื่อกรองรายการ..." class="tx-row-search w-full pl-8 pr-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs focus:ring-2 focus:ring-[#0d6efd]">
+          </div>
+          <button type="button" onclick="removeTxRow(this)" class="tx-del-btn px-2.5 py-1.5 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 text-xs font-bold transition" title="ลบแถวนี้">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start">
+          <div class="md:col-span-6">
+            <label class="block text-xs font-semibold text-gray-600 mb-1">รายการวัสดุ *</label>
+            <select required onchange="updateRowCalcPreview(this.closest('.tx-item-row'))" class="tx-row-mat w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-[#0d6efd]">
+              ${buildMaterialOptionsHtml(sharedCat)}
+            </select>
+          </div>
+
+          <div class="md:col-span-3">
+            <label class="block text-xs font-semibold text-gray-600 mb-1">รูปแบบการนับ</label>
+            <select onchange="onTxRowModeChange(this)" class="tx-row-mode w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-[#0d6efd]">
+              <option value="UNIT">ตามหน่วยปกติ</option>
+              <option value="PERCENT">แบ่งใช้เป็น %</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-3">
+            <label class="tx-row-qty-label block text-xs font-semibold text-gray-600 mb-1">จำนวน *</label>
+            <div class="flex items-center">
+              <button type="button" onclick="stepRowQty(this, -1)" class="w-10 h-10 rounded-l-xl bg-gray-200 hover:bg-gray-300 active:bg-gray-400 font-bold text-lg flex items-center justify-center shrink-0 transition">−</button>
+              <input type="number" min="0.01" step="any" required value="1" oninput="updateRowCalcPreview(this.closest('.tx-item-row'))" class="tx-row-qty w-full h-10 text-center font-bold bg-white border-y border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d6efd]">
+              <button type="button" onclick="stepRowQty(this, 1)" class="w-10 h-10 rounded-r-xl bg-gray-200 hover:bg-gray-300 active:bg-gray-400 font-bold text-lg flex items-center justify-center shrink-0 transition">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tx-pct-preview hidden text-xs bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-lg flex items-center gap-2">
+          <i class="fa-solid fa-calculator text-amber-600"></i>
+          <span class="tx-pct-text"></span>
+        </div>
+      `;
+
+      container.appendChild(rowDiv);
+      updateTxRowButtons();
+      updateTxSummaryBar();
+    }
+
+    function stepRowQty(btn, delta) {
+      const row = btn.closest('.tx-item-row');
+      const input = row.querySelector('.tx-row-qty');
+      const mode = row.querySelector('.tx-row-mode').value;
+      const stepAmt = mode === 'PERCENT' ? 5 : 1;
+      let val = Number(input.value) || 0;
+      val = cleanNum(val + (delta * stepAmt));
+      if (val < 1) val = 1;
+      input.value = val;
+      updateRowCalcPreview(row);
+    }
+
+    function onTxRowSearch(inputEl) {
+      const row = inputEl.closest('.tx-item-row');
+      const sharedCat = document.getElementById('txSharedCategory').value;
+      const matSelect = row.querySelector('.tx-row-mat');
+      const prevVal = matSelect.value;
+      matSelect.innerHTML = buildMaterialOptionsHtml(sharedCat, inputEl.value, prevVal);
+      updateRowCalcPreview(row);
+    }
+
+    function onTxRowModeChange(selectEl) {
+      const row = selectEl.closest('.tx-item-row');
+      const label = row.querySelector('.tx-row-qty-label');
+      const input = row.querySelector('.tx-row-qty');
+      if (selectEl.value === 'PERCENT') {
+        label.innerText = 'เปอร์เซ็นต์ (%) *';
+        input.value = 25;
+      } else {
+        label.innerText = 'จำนวน *';
+        input.value = 1;
+      }
+      updateRowCalcPreview(row);
+    }
+
+    function updateRowCalcPreview(row) {
+      const mode = row.querySelector('.tx-row-mode').value;
+      const previewBox = row.querySelector('.tx-pct-preview');
+      const previewText = row.querySelector('.tx-pct-text');
+
+      if (mode !== 'PERCENT') {
+        previewBox.classList.add('hidden');
+        return;
+      }
+
+      const matId = row.querySelector('.tx-row-mat').value;
+      const pctVal = Number(row.querySelector('.tx-row-qty').value);
+      const mat = allMaterials.find(m => m.id === matId);
+
+      if (pctVal > 0) {
+        const deductedUnit = cleanNum(pctVal / 100);
+        const unitLabel = mat ? mat.unit : 'หน่วย';
+        const remainInfo = mat ? ` (คงเหลือปัจจุบัน ${mat.stock} ${mat.unit})` : '';
+        previewText.innerHTML = `ใช้ไป <strong>${pctVal}%</strong> = ระบบจะปรับสต๊อก <strong>${deductedUnit} ${unitLabel}</strong>${remainInfo}`;
+        previewBox.classList.remove('hidden');
+      } else {
+        previewText.innerHTML = `ระบุเปอร์เซ็นต์ที่ใช้ไปของชิ้นใหญ่ (เช่น กรอก 25 ระบบจะหักออก 0.25 หน่วย)`;
+        previewBox.classList.remove('hidden');
+      }
+    }
+
+    function removeTxRow(btn) {
+      const rows = document.querySelectorAll('.tx-item-row');
+      if (rows.length > 1) {
+        btn.closest('.tx-item-row').remove();
+        updateTxRowButtons();
+        updateTxSummaryBar();
+      }
+    }
+
+    function updateTxRowButtons() {
+      const rows = document.querySelectorAll('.tx-item-row');
+      document.getElementById('txRowCount').innerText = rows.length;
+      rows.forEach(r => {
+        const delBtn = r.querySelector('.tx-del-btn');
+        if (rows.length === 1) delBtn.classList.add('opacity-30', 'pointer-events-none');
+        else delBtn.classList.remove('opacity-30', 'pointer-events-none');
+      });
+    }
+
+    function updateTxSummaryBar() {
+      const count = document.querySelectorAll('.tx-item-row').length;
+      const modeLabel = activeTxMode === 'รับเข้า' ? 'รับวัสดุเข้า' : 'เบิกวัสดุออก';
+      const bar = document.getElementById('txSummaryBar');
+      document.getElementById('txSummaryText').innerText = `ยืนยันรายการ${modeLabel}ทั้งหมด ${count} รายการ`;
+      if (activeTxMode === 'รับเข้า') {
+        bar.className = 'bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between';
+      } else {
+        bar.className = 'bg-red-50 border border-red-200 text-red-800 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between';
+      }
+    }
+
+    function refreshAllTxDropdowns() {
+      const sharedCat = document.getElementById('txSharedCategory').value;
+      document.querySelectorAll('.tx-item-row').forEach(row => {
+        const matSelect = row.querySelector('.tx-row-mat');
+        const searchVal = row.querySelector('.tx-row-search').value;
+        const currentVal = matSelect.value;
+        matSelect.innerHTML = buildMaterialOptionsHtml(sharedCat, searchVal, currentVal);
+        updateRowCalcPreview(row);
+      });
+    }
+
+    async function handleTxSubmit(e) {
+      e.preventDefault();
+      if (!currentUser) return openPinModal();
+      if (!activeTxMode) return;
+
+      const items = [];
+      document.querySelectorAll('.tx-item-row').forEach(row => {
+        items.push({
+          matId: row.querySelector('.tx-row-mat').value,
+          mode: row.querySelector('.tx-row-mode').value,
+          rawVal: row.querySelector('.tx-row-qty').value
+        });
+      });
+
+      Swal.fire({ title: 'กำลังบันทึกข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      try {
+        const res = await apiPost('submitBatchTransaction', {
+          pin: currentUser.pin,
+          type: activeTxMode,
+          refDoc: document.getElementById('txRefDoc').value.trim(),
+          note: document.getElementById('txNote').value.trim(),
+          items: items
+        });
+        if (res.success) {
+          allMaterials = res.data.materials;
+          allTransactions = res.data.transactions;
+          saveDataCache();
+          renderAllViews();
+          document.getElementById('txRefDoc').value = '';
+          document.getElementById('txNote').value = '';
+          document.getElementById('txRowsContainer').innerHTML = '';
+          addTxRow();
+          Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', text: res.message, timer: 1800, showConfirmButton: false });
+        } else {
+          Swal.fire('ไม่สามารถบันทึกได้', res.message, 'warning');
+        }
+      } catch (err) {
+        Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+      }
+    }
+
+    // ==========================================
+    // TAB 2: สรุปยอดคงเหลือ (การ์ดกราฟิก 7 ใบ)
+    // ==========================================
+    function renderStockCategoryCards() {
+      const container = document.getElementById('stockCategoryCards');
+      const activeList = getActiveMaterials();
+      container.innerHTML = '';
+
+      CATEGORY_META.forEach(meta => {
+        const count = meta.key === 'ALL'
+          ? activeList.length
+          : activeList.filter(m => m.category === meta.key).length;
+
+        const isSelected = selectedStockCategory === meta.key;
+        const ringClass = isSelected ? 'ring-4 ring-blue-300 border-white scale-[1.01]' : 'border-transparent';
+
+        container.innerHTML += `
+          <button type="button" onclick="selectStockCategory('${meta.key}')" class="card-lift relative overflow-hidden text-left rounded-2xl p-4 text-white bg-gradient-to-br ${meta.grad} shadow-md ${meta.shadow} border-2 ${ringClass}">
+            <i class="fa-solid ${meta.fa} absolute -right-2 -bottom-2 text-6xl text-white/15 pointer-events-none"></i>
+            <div class="relative z-10 flex flex-col justify-between h-full gap-2">
+              <div class="flex items-center justify-between">
+                <span class="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-lg">${meta.icon}</span>
+                <span class="bg-white/25 backdrop-blur-xs text-[11px] font-bold px-2.5 py-0.5 rounded-full">${count} รายการ</span>
+              </div>
+              <div class="font-bold text-xs sm:text-sm leading-snug mt-1">${meta.label}</div>
+            </div>
+          </button>
+        `;
+      });
+    }
+
+    function selectStockCategory(catKey) {
+      selectedStockCategory = catKey;
+      renderStockCategoryCards();
+
+      const meta = CATEGORY_META.find(c => c.key === catKey) || CATEGORY_META[0];
+      document.getElementById('selectedStockIcon').innerText = meta.icon;
+      document.getElementById('selectedStockTitle').innerText = catKey === 'ALL' ? 'สรุปยอดคงเหลือวัสดุทั้งหมด' : catKey;
+      document.getElementById('printCatBadge').innerText = meta.shortLabel;
+
+      const panel = document.getElementById('stockDetailPanel');
+      panel.classList.remove('hidden');
+      renderStockList();
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function getFilteredStockMaterials() {
+      const keyword = document.getElementById('searchInput').value.toLowerCase().trim();
+      return getActiveMaterials().filter(m => {
+        const matchCat = !selectedStockCategory || selectedStockCategory === 'ALL' || m.category === selectedStockCategory;
+        const matchKey = !keyword || m.name.toLowerCase().includes(keyword) || m.id.toLowerCase().includes(keyword);
+        return matchCat && matchKey;
+      });
+    }
+
+    function renderStockList() {
+      const filtered = getFilteredStockMaterials();
+      const tbody = document.getElementById('stockTableBody');
+      const mobileContainer = document.getElementById('mobileStockCards');
+      const emptyState = document.getElementById('emptyStockState');
+      const desktopTable = document.getElementById('desktopStockTable');
+
+      tbody.innerHTML = '';
+      mobileContainer.innerHTML = '';
+
+      if (filtered.length === 0) {
+        emptyState.classList.remove('hidden');
+        desktopTable.classList.add('md:hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      desktopTable.classList.remove('md:hidden');
+
+      filtered.forEach(item => {
+        const stockBadgeColor = item.stock > 0 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-red-600 bg-red-50 border-red-200';
+        const formattedStock = item.stock.toLocaleString(undefined, { maximumFractionDigits: 4 });
+
+        tbody.innerHTML += `
+          <tr class="hover:bg-blue-50/40 transition">
+            <td class="py-3.5 px-4 font-mono text-xs font-bold text-gray-500">${item.id}</td>
+            <td class="py-3.5 px-4 font-semibold text-gray-800">${item.name}</td>
+            <td class="py-3.5 px-4 text-xs text-gray-500">${item.category}</td>
+            <td class="py-3.5 px-4 text-right">
+              <span class="inline-block px-3 py-1 rounded-lg border font-bold text-base ${stockBadgeColor}">
+                ${formattedStock}
+              </span>
+            </td>
+            <td class="py-3.5 px-4 text-gray-600">${item.unit}</td>
+          </tr>
+        `;
+
+        mobileContainer.innerHTML += `
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="text-[11px] font-mono font-bold bg-gray-100 text-gray-600 px-2 py-0.5 rounded">${item.id}</span>
+                <span class="text-[11px] text-blue-600 truncate">${item.category}</span>
+              </div>
+              <h4 class="font-bold text-gray-800 text-sm leading-snug">${item.name}</h4>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="px-3 py-1.5 rounded-xl border font-bold text-lg leading-none ${stockBadgeColor}">
+                ${formattedStock}
+              </div>
+              <span class="text-[11px] text-gray-500 mt-1 block">${item.unit}</span>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function getThaiNowString() {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+      const timeStr = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+      return `${dateStr} เวลา ${timeStr} น.`;
+    }
+
+    function printStockReport() {
+      const filtered = getFilteredStockMaterials();
+      if (filtered.length === 0) {
+        Swal.fire('ไม่มีรายการวัสดุ', 'ไม่พบรายการวัสดุในหมวดหมู่ที่เลือกสำหรับสั่งพิมพ์', 'info');
+        return;
+      }
+
+      document.getElementById('printStockDateTime').innerText = getThaiNowString();
+      document.getElementById('printStockUser').innerText = currentUser ? currentUser.name : 'ผู้ใช้งานทั่วไป';
+      document.getElementById('printStockCategoryTitle').innerText = (!selectedStockCategory || selectedStockCategory === 'ALL') ? 'ทั้งหมด (ทุกหมวดหมู่งาน)' : selectedStockCategory;
+      const kw = document.getElementById('searchInput').value.trim();
+      document.getElementById('printStockSearchNote').innerText = kw ? `(คำค้นหา: "${kw}")` : '';
+
+      const tbody = document.getElementById('printStockTableBody');
+      tbody.innerHTML = '';
+      filtered.forEach((item, index) => {
+        const formattedStock = item.stock.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        tbody.innerHTML += `
+          <tr>
+            <td class="border border-gray-400 py-1.5 px-2 text-center whitespace-nowrap">${index + 1}</td>
+            <td class="border border-gray-400 py-1.5 px-2 text-center font-mono font-bold whitespace-nowrap">${item.id}</td>
+            <td class="border border-gray-400 py-1.5 px-3">${item.name}</td>
+            <td class="border border-gray-400 py-1.5 px-2 text-gray-700 whitespace-nowrap">${item.category}</td>
+            <td class="border border-gray-400 py-1.5 px-2 text-right font-bold whitespace-nowrap">${formattedStock}</td>
+            <td class="border border-gray-400 py-1.5 px-2 text-center whitespace-nowrap">${item.unit}</td>
+          </tr>
+        `;
+      });
+
+      document.getElementById('printStockTotalItems').innerText = filtered.length;
+      document.getElementById('printStockArea').classList.add('print-active');
+      document.getElementById('printHistoryArea').classList.remove('print-active');
+      window.print();
+    }
+
+    // ==========================================
+    // TAB 3: เพิ่มรายการวัสดุใหม่
+    // ==========================================
+    function getNextPrefixCode(cat) {
+      const prefix = CATEGORY_PREFIX_MAP[cat] || 'MAT';
+      let maxNum = 0;
+      allMaterials.forEach(m => {
+        const match = String(m.id).toUpperCase().match(new RegExp(`^${prefix}-(\\d+)$`));
+        if (match) {
+          const n = parseInt(match[1], 10);
+          if (n > maxNum) maxNum = n;
+        }
+      });
+      return `${prefix}-${String(maxNum + 1).padStart(3, '0')}`;
+    }
+
+    function onNewMatCategoryChange() {
+      const catEl = document.getElementById('newMatSharedCategory');
+      if (!catEl) return;
+      const nextCode = getNextPrefixCode(catEl.value);
+      const exSpan = document.getElementById('prefixExampleText');
+      if (exSpan) exSpan.innerText = nextCode;
+
+      document.querySelectorAll('.nm-id').forEach((inp, idx) => {
+        const prefix = CATEGORY_PREFIX_MAP[catEl.value] || 'MAT';
+        inp.placeholder = `เช่น ${prefix}-00${idx + 1}`;
+      });
+    }
+
+    function addNewMatRow() {
+      const container = document.getElementById('newMatRowsContainer');
+      const catEl = document.getElementById('newMatSharedCategory');
+      const prefix = catEl ? (CATEGORY_PREFIX_MAP[catEl.value] || 'EL') : 'EL';
+      const rowNum = container.querySelectorAll('.new-mat-row').length + 1;
+
+      const rowDiv = document.createElement('div');
+      rowDiv.className = 'new-mat-row bg-emerald-50/40 p-3.5 rounded-2xl border border-emerald-200/80 relative';
+
+      rowDiv.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+          <div class="md:col-span-5">
+            <label class="block text-xs font-semibold text-gray-700 mb-1">ชื่อวัสดุ / รายละเอียด *</label>
+            <input type="text" required placeholder="เช่น สายไฟ VAF 2x2.5 (ม้วน 100m)" class="nm-name w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-gray-700 mb-1">หน่วยนับ *</label>
+            <input type="text" required placeholder="เช่น ม้วน, ชิ้น" class="nm-unit w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-gray-700 mb-1">ยอดยกมาเริ่มต้น</label>
+            <input type="number" min="0" step="any" value="0" class="nm-stock w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-gray-700 mb-1">รหัส (ว่าง=ออโต้)</label>
+            <input type="text" placeholder="เช่น ${prefix}-00${rowNum}" class="nm-id w-full p-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div class="md:col-span-1 flex justify-end">
+            <button type="button" onclick="removeNewMatRow(this)" class="nm-del-btn w-full md:w-10 h-10 rounded-xl bg-red-50 text-red-500 hover:bg-red-100 flex items-center justify-center transition" title="ลบแถวนี้">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+      `;
+
+      container.appendChild(rowDiv);
+      updateNewMatRowButtons();
+    }
+
+    function removeNewMatRow(btn) {
+      const rows = document.querySelectorAll('.new-mat-row');
+      if (rows.length > 1) {
+        btn.closest('.new-mat-row').remove();
+        updateNewMatRowButtons();
+      }
+    }
+
+    function updateNewMatRowButtons() {
+      const rows = document.querySelectorAll('.new-mat-row');
+      document.getElementById('newMatRowCount').innerText = rows.length;
+      rows.forEach(r => {
+        const delBtn = r.querySelector('.nm-del-btn');
+        if (rows.length === 1) delBtn.classList.add('opacity-30', 'pointer-events-none');
+        else delBtn.classList.remove('opacity-30', 'pointer-events-none');
+      });
+    }
+
+    async function handleNewMaterialSubmit(e) {
+      e.preventDefault();
+      if (!currentUser) return openPinModal();
+
+      const sharedCategory = document.getElementById('newMatSharedCategory').value;
+      const items = [];
+      document.querySelectorAll('.new-mat-row').forEach(row => {
+        items.push({
+          category: sharedCategory,
+          id: row.querySelector('.nm-id').value,
+          name: row.querySelector('.nm-name').value,
+          unit: row.querySelector('.nm-unit').value,
+          stock: row.querySelector('.nm-stock').value
+        });
+      });
+
+      Swal.fire({ title: 'กำลังเพิ่มรายการวัสดุ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      try {
+        const res = await apiPost('addBatchMaterials', { pin: currentUser.pin, items });
+        if (res.success) {
+          allMaterials = res.data.materials;
+          allTransactions = res.data.transactions;
+          saveDataCache();
+          renderAllViews();
+          document.getElementById('newMatRowsContainer').innerHTML = '';
+          addNewMatRow();
+          Swal.fire({ icon: 'success', title: 'เพิ่มวัสดุสำเร็จ', text: res.message, timer: 1800, showConfirmButton: false });
+        } else {
+          Swal.fire('เกิดข้อผิดพลาด', res.message, 'error');
+        }
+      } catch (err) {
+        Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+      }
+    }
+
+    // ==========================================
+    // SUB-PAGE 1: ประวัติรับเข้า-เบิกออก
+    // ==========================================
+    function parseThaiDateToISO(ts) {
+      const m = String(ts || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+      if (!m) return '';
+      return `${m[3]}-${m[2]}-${m[1]}`;
+    }
+
+    function getFilteredHistory() {
+      const cat = document.getElementById('histCategoryFilter').value;
+      const type = document.getElementById('histTypeFilter').value;
+      const dateFrom = document.getElementById('histDateFrom').value;
+      const dateTo = document.getElementById('histDateTo').value;
+      const kw = document.getElementById('searchHistoryInput').value.toLowerCase().trim();
+
+      return allTransactions.filter(t => {
+        const matchCat = cat === 'ALL' || t.category === cat;
+        const matchType = type === 'ALL' || t.type === type;
+        const txIso = parseThaiDateToISO(t.timestamp);
+        const matchFrom = !dateFrom || (txIso && txIso >= dateFrom);
+        const matchTo = !dateTo || (txIso && txIso <= dateTo);
+        const matchKw = !kw ||
+          t.matName.toLowerCase().includes(kw) ||
+          t.refDoc.toLowerCase().includes(kw) ||
+          t.user.toLowerCase().includes(kw) ||
+          t.txId.toLowerCase().includes(kw);
+        return matchCat && matchType && matchFrom && matchTo && matchKw;
+      });
+    }
+
+    function renderHistoryList() {
+      const filtered = getFilteredHistory();
+      const container = document.getElementById('historyContainer');
+      container.innerHTML = '';
+
+      updatePrintHistoryButtonLabel();
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-gray-400 text-sm">ไม่พบประวัติรายการตามเงื่อนไขที่เลือก</div>`;
+        return;
+      }
+
+      filtered.forEach(t => {
+        const isVoid = t.status === 'ยกเลิกแล้ว';
+        const isDeleteMat = t.type === 'ลบวัสดุ';
+        const isAdjust = t.type === 'ปรับยอด';
+        const isOut = t.type === 'เบิกออก';
+        const isChecked = selectedHistoryIds.has(t.txId);
+
+        const canDelete = currentUser && (
+          currentUser.role === 'Admin' ||
+          String(t.user).trim() === String(currentUser.name).trim()
+        );
+
+        let badgeClass = 'bg-emerald-100 text-emerald-700';
+        let sign = '+';
+        let qtyColor = 'text-emerald-600';
+
+        if (isVoid) {
+          badgeClass = 'bg-gray-200 text-gray-600';
+          qtyColor = 'line-through text-gray-400';
+        } else if (isDeleteMat) {
+          badgeClass = 'bg-orange-100 text-orange-700';
+          sign = '';
+          qtyColor = 'text-orange-600';
+        } else if (isAdjust) {
+          badgeClass = 'bg-amber-100 text-amber-800';
+          sign = '= ';
+          qtyColor = 'text-amber-700';
+        } else if (isOut) {
+          badgeClass = 'bg-red-100 text-red-700';
+          sign = '-';
+          qtyColor = 'text-red-600';
+        }
+
+        const formattedQty = t.qty.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        const safeMatName = t.matName.replace(/'/g, "\\'");
+
+        container.innerHTML += `
+          <div class="bg-white p-4 rounded-2xl shadow-sm border ${isChecked ? 'border-[#0d6efd] bg-blue-50/20' : 'border-gray-100'} ${isVoid ? 'opacity-60' : ''} flex items-start gap-3 transition">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="onHistoryCheckToggle('${t.txId}', this.checked)" class="mt-1 w-4 h-4 accent-[#0d6efd] rounded cursor-pointer shrink-0">
+            <div class="flex-1 min-w-0 flex items-start justify-between gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${badgeClass}">${isVoid ? 'ยกเลิกแล้ว (' + t.type + ')' : t.type}</span>
+                  ${t.refDoc && t.refDoc !== '-' ? `<span class="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">เลขที่ใบแจ้งซ่อม: ${t.refDoc}</span>` : ''}
+                  <span class="text-[11px] text-gray-400"><i class="fa-regular fa-clock"></i> ${t.timestamp}</span>
+                </div>
+                <h4 class="font-bold text-gray-800 text-sm">${t.matName} <span class="text-xs font-normal text-gray-400">(${t.matId})</span></h4>
+                <p class="text-xs text-gray-500 mt-0.5">หมวด: ${t.category}</p>
+                <p class="text-xs text-gray-500 mt-0.5">ผู้ทำรายการ: <strong class="text-gray-700">${t.user}</strong> ${t.note && t.note !== '-' ? ' • ' + t.note : ''}</p>
+              </div>
+              <div class="text-right shrink-0 flex flex-col items-end gap-1.5">
+                <span class="font-bold text-base ${qtyColor}">${sign}${formattedQty}</span>
+                ${canDelete ? `
+                  <button onclick="confirmDeleteTxRecord('${t.txId}', '${safeMatName}', '${t.type}', ${!isVoid && (t.type === 'รับเข้า' || t.type === 'เบิกออก')})" class="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1">
+                    <i class="fa-solid fa-trash-can"></i> ลบประวัติ
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function onHistoryCheckToggle(txId, checked) {
+      if (checked) selectedHistoryIds.add(txId);
+      else selectedHistoryIds.delete(txId);
+      updatePrintHistoryButtonLabel();
+    }
+
+    function toggleSelectAllHistory(selectAll) {
+      const filtered = getFilteredHistory();
+      if (selectAll) filtered.forEach(t => selectedHistoryIds.add(t.txId));
+      else selectedHistoryIds.clear();
+      renderHistoryList();
+    }
+
+    function updatePrintHistoryButtonLabel() {
+      const lbl = document.getElementById('btnPrintHistoryLabel');
+      if (!lbl) return;
+      lbl.innerText = selectedHistoryIds.size > 0
+        ? `พิมพ์เฉพาะที่เลือก (${selectedHistoryIds.size} รายการ)`
+        : `พิมพ์ประวัติทั้งหมดที่กรอง`;
+    }
+
+    function printHistoryReport() {
+      const filtered = getFilteredHistory();
+      const toPrint = selectedHistoryIds.size > 0
+        ? filtered.filter(t => selectedHistoryIds.has(t.txId))
+        : filtered;
+
+      if (toPrint.length === 0) {
+        Swal.fire('ไม่มีรายการประวัติ', 'ไม่พบรายการสำหรับสั่งพิมพ์', 'info');
+        return;
+      }
+
+      const cat = document.getElementById('histCategoryFilter').value;
+      const type = document.getElementById('histTypeFilter').value;
+      const dFrom = document.getElementById('histDateFrom').value;
+      const dTo = document.getElementById('histDateTo').value;
+      const parts = [cat === 'ALL' ? 'ทุกหมวดหมู่งาน' : cat];
+      if (type !== 'ALL') parts.push(`ประเภท: ${type}`);
+      if (dFrom || dTo) parts.push(`ช่วงวันที่: ${dFrom || '...'} ถึง ${dTo || '...'}`);
+      if (selectedHistoryIds.size > 0) parts.push(`เลือกพิมพ์เฉพาะ ${toPrint.length} รายการ`);
+
+      document.getElementById('printHistoryFilterDesc').innerText = parts.join(' | ');
+      document.getElementById('printHistoryDateTime').innerText = getThaiNowString();
+      document.getElementById('printHistoryUser').innerText = currentUser ? currentUser.name : '-';
+      document.getElementById('printHistoryTotalItems').innerText = toPrint.length;
+
+      const tbody = document.getElementById('printHistoryTableBody');
+      tbody.innerHTML = '';
+      toPrint.forEach((t, idx) => {
+        const formattedQty = t.qty.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        const sign = t.type === 'เบิกออก' ? '-' : (t.type === 'รับเข้า' ? '+' : '');
+        tbody.innerHTML += `
+          <tr>
+            <td class="border border-gray-400 py-1.5 px-1.5 text-center whitespace-nowrap">${idx + 1}</td>
+            <td class="border border-gray-400 py-1.5 px-1.5 text-center whitespace-nowrap">${t.timestamp}</td>
+            <td class="border border-gray-400 py-1.5 px-1.5 text-center whitespace-nowrap font-bold">${t.type}</td>
+            <td class="border border-gray-400 py-1.5 px-1.5 text-center whitespace-nowrap">${t.refDoc || '-'}</td>
+            <td class="border border-gray-400 py-1.5 px-2">${t.matName} <span class="text-gray-500">(${t.matId})</span>${t.note && t.note !== '-' ? `<div class="text-[10px] text-gray-600">${t.note}</div>` : ''}</td>
+            <td class="border border-gray-400 py-1.5 px-1.5 text-right font-bold whitespace-nowrap">${sign}${formattedQty}</td>
+            <td class="border border-gray-400 py-1.5 px-1.5 whitespace-nowrap">${t.user}</td>
+          </tr>
+        `;
+      });
+
+      document.getElementById('printStockArea').classList.remove('print-active');
+      document.getElementById('printHistoryArea').classList.add('print-active');
+      window.print();
+    }
+
+    function confirmDeleteTxRecord(txId, matName, txType, willRestoreStock) {
+      if (!currentUser) return;
+      const restoreText = willRestoreStock
+        ? `<br><span class="text-xs text-emerald-700 font-semibold">* ระบบจะปรับคืนยอดสต๊อกของรายการ "${txType}" นี้ให้อัตโนมัติ</span>`
+        : '';
+
+      Swal.fire({
+        title: 'ยืนยันลบประวัติรายการ?',
+        html: `ต้องการลบประวัติของ <strong>"${matName}"</strong> (${txId}) ใช่หรือไม่?${restoreText}`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'ยืนยันลบประวัติ',
+        cancelButtonText: 'ยกเลิก'
+      }).then(async result => {
+        if (result.isConfirmed) {
+          Swal.fire({ title: 'กำลังลบประวัติและปรับยอด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+          try {
+            const res = await apiPost('deleteTransactionRecord', { pin: currentUser.pin, txId });
+            if (res.success) {
+              selectedHistoryIds.delete(txId);
+              allMaterials = res.data.materials;
+              allTransactions = res.data.transactions;
+              saveDataCache();
+              renderAllViews();
+              Swal.fire({ icon: 'success', title: 'ลบประวัติสำเร็จ', text: res.message, timer: 1800, showConfirmButton: false });
+            } else {
+              Swal.fire('ไม่สามารถลบได้', res.message, 'error');
+            }
+          } catch (err) {
+            Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+          }
+        }
+      });
+    }
+
+    // ==========================================
+    // SUB-PAGE 2: แก้ไข / ซ่อน / ลบวัสดุ (Admin)
+    // ==========================================
+    function renderAdminMaterialList() {
+      const catFilter = document.getElementById('adminMatCategoryFilter').value;
+      const statusFilter = document.getElementById('adminMatStatusFilter').value;
+      const kw = document.getElementById('adminMatSearchInput').value.toLowerCase().trim();
+      const tbody = document.getElementById('adminMaterialsTableBody');
+      if (!tbody) return;
+
+      const filtered = allMaterials.filter(m => {
+        const matchCat = catFilter === 'ALL' || m.category === catFilter;
+        const matchStatus = statusFilter === 'ALL' || m.status === statusFilter;
+        const matchKw = !kw || m.name.toLowerCase().includes(kw) || m.id.toLowerCase().includes(kw);
+        return matchCat && matchStatus && matchKw;
+      });
+
+      tbody.innerHTML = '';
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-gray-400">ไม่พบรายการวัสดุ</td></tr>`;
+        return;
+      }
+
+      filtered.forEach(m => {
+        const isHidden = m.status === 'ซ่อน';
+        const formattedStock = m.stock.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        const safeName = m.name.replace(/'/g, "\\'");
+
+        tbody.innerHTML += `
+          <tr class="hover:bg-amber-50/40 transition ${isHidden ? 'bg-gray-50/80 opacity-75' : ''}">
+            <td class="py-2.5 px-3 font-mono text-xs font-bold text-gray-500">${m.id}</td>
+            <td class="py-2.5 px-3 font-medium text-gray-800">
+              ${m.name}
+              ${isHidden ? '<span class="ml-1.5 text-[10px] bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full font-bold">ซ่อนอยู่</span>' : ''}
+            </td>
+            <td class="py-2.5 px-3 text-xs text-gray-500 hidden sm:table-cell">${m.category}</td>
+            <td class="py-2.5 px-3 text-right font-bold text-gray-800">${formattedStock} ${m.unit}</td>
+            <td class="py-2.5 px-3 text-right">
+              <div class="inline-flex items-center gap-1">
+                <button type="button" onclick="promptEditMaterialFull('${m.id}')" class="bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 px-2.5 py-1.5 rounded-lg text-xs font-bold transition" title="แก้ไขข้อมูล">
+                  <i class="fa-solid fa-pen"></i>
+                </button>
+                <button type="button" onclick="handleToggleMaterialStatus('${m.id}', '${isHidden ? 'ใช้งาน' : 'ซ่อน'}', '${safeName}')" class="${isHidden ? 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 border-emerald-200' : 'bg-slate-100 hover:bg-slate-700 text-slate-700 border-slate-200'} hover:text-white border px-2.5 py-1.5 rounded-lg text-xs font-bold transition" title="${isHidden ? 'เปิดใช้งานอีกครั้ง' : 'ซ่อนรายการนี้'}">
+                  <i class="fa-solid ${isHidden ? 'fa-eye' : 'fa-eye-slash'}"></i>
+                </button>
+                <button type="button" onclick="confirmDeleteMaterial('${m.id}', '${safeName}')" class="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 px-2.5 py-1.5 rounded-lg text-xs font-bold transition" title="ลบถาวร">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      });
+    }
+
+    function promptEditMaterialFull(matId) {
+      if (!currentUser || currentUser.role !== 'Admin') return;
+      const mat = allMaterials.find(m => m.id === matId);
+      if (!mat) return;
+
+      const catOptions = CATEGORIES.map(c => `<option value="${c}" ${c === mat.category ? 'selected' : ''}>${c}</option>`).join('');
+
+      Swal.fire({
+        title: `แก้ไขวัสดุ (${mat.id})`,
+        html: `
+          <div class="text-left space-y-3 text-sm mt-2">
+            <div>
+              <label class="block text-xs font-bold text-gray-600 mb-1">ชื่อวัสดุ *</label>
+              <input id="editMatName" type="text" value="${mat.name.replace(/"/g, '&quot;')}" class="w-full p-2.5 border border-gray-300 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-600 mb-1">หมวดหมู่งาน *</label>
+              <select id="editMatCat" class="w-full p-2.5 border border-gray-300 rounded-xl">${catOptions}</select>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-gray-600 mb-1">ยอดคงเหลือ *</label>
+                <input id="editMatStock" type="number" min="0" step="any" value="${mat.stock}" class="w-full p-2.5 border border-gray-300 rounded-xl font-bold">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-600 mb-1">หน่วยนับ *</label>
+                <input id="editMatUnit" type="text" value="${mat.unit.replace(/"/g, '&quot;')}" class="w-full p-2.5 border border-gray-300 rounded-xl">
+              </div>
+            </div>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonColor: '#d97706',
+        confirmButtonText: 'บันทึกการแก้ไข',
+        cancelButtonText: 'ยกเลิก',
+        preConfirm: () => {
+          const name = document.getElementById('editMatName').value.trim();
+          const category = document.getElementById('editMatCat').value;
+          const stock = document.getElementById('editMatStock').value;
+          const unit = document.getElementById('editMatUnit').value.trim();
+          if (!name || !unit || stock === '' || Number(stock) < 0) {
+            Swal.showValidationMessage('กรุณากรอกข้อมูลให้ครบและยอดคงเหลือต้องไม่ติดลบ');
+            return false;
+          }
+          return { id: mat.id, name, category, stock, unit };
+        }
+      }).then(async result => {
+        if (result.isConfirmed) {
+          Swal.fire({ title: 'กำลังบันทึกการแก้ไข...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+          try {
+            const res = await apiPost('updateMaterialFull', { adminPin: currentUser.pin, payload: result.value });
+            if (res.success) {
+              allMaterials = res.data.materials;
+              allTransactions = res.data.transactions;
+              saveDataCache();
+              renderAllViews();
+              Swal.fire({ icon: 'success', title: 'อัปเดตสำเร็จ', text: res.message, timer: 1600, showConfirmButton: false });
+            } else {
+              Swal.fire('ไม่สามารถแก้ไขได้', res.message, 'error');
+            }
+          } catch (err) {
+            Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+          }
+        }
+      });
+    }
+
+    function handleToggleMaterialStatus(matId, newStatus, matName) {
+      if (!currentUser || currentUser.role !== 'Admin') return;
+      const isHiding = newStatus === 'ซ่อน';
+      Swal.fire({
+        title: isHiding ? 'ซ่อนรายการวัสดุนี้?' : 'เปิดใช้งานวัสดุนี้อีกครั้ง?',
+        html: isHiding
+          ? `ต้องการซ่อน <strong>"${matName}"</strong> ออกจากตัวเลือกเบิก-รับและหน้าสรุปยอดใช่หรือไม่?<br><span class="text-xs text-gray-500">(ประวัติเก่าจะยังอยู่ครบ และสามารถกดเปิดใช้งานกลับมาได้ตลอด)</span>`
+          : `ต้องการนำ <strong>"${matName}"</strong> กลับมาแสดงในระบบอีกครั้งใช่หรือไม่?`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: isHiding ? '#475569' : '#059669',
+        confirmButtonText: isHiding ? 'ยืนยันซ่อน' : 'ยืนยันเปิดใช้งาน',
+        cancelButtonText: 'ยกเลิก'
+      }).then(async result => {
+        if (result.isConfirmed) {
+          Swal.fire({ title: 'กำลังอัปเดตสถานะ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+          try {
+            const res = await apiPost('toggleMaterialStatus', { adminPin: currentUser.pin, targetMatId: matId, newStatus });
+            if (res.success) {
+              allMaterials = res.data.materials;
+              saveDataCache();
+              renderAllViews();
+              Swal.fire({ icon: 'success', title: 'สำเร็จ', text: res.message, timer: 1500, showConfirmButton: false });
+            } else {
+              Swal.fire('เกิดข้อผิดพลาด', res.message, 'error');
+            }
+          } catch (err) {
+            Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+          }
+        }
+      });
+    }
+
+    function confirmDeleteMaterial(matId, matName) {
+      if (!currentUser || currentUser.role !== 'Admin') return;
+      Swal.fire({
+        title: 'ยืนยันลบรายการวัสดุถาวร?',
+        html: `ต้องการลบ <strong>"${matName}"</strong> (${matId}) ออกจากฐานข้อมูลใช่หรือไม่?<br><span class="text-xs text-red-500">* หากไม่อยากให้หายถาวร แนะนำให้กดปุ่ม "ซ่อน" แทน</span>`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'ยืนยันลบถาวร',
+        cancelButtonText: 'ยกเลิก'
+      }).then(async result => {
+        if (result.isConfirmed) {
+          Swal.fire({ title: 'กำลังลบรายการวัสดุ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+          try {
+            const res = await apiPost('deleteMaterial', { adminPin: currentUser.pin, targetMatId: matId });
+            if (res.success) {
+              allMaterials = res.data.materials;
+              allTransactions = res.data.transactions;
+              saveDataCache();
+              renderAllViews();
+              Swal.fire({ icon: 'success', title: 'ลบเรียบร้อยแล้ว', text: res.message, timer: 1600, showConfirmButton: false });
+            } else {
+              Swal.fire('ไม่สามารถลบได้', res.message, 'error');
+            }
+          } catch (err) {
+            Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+          }
+        }
+      });
+    }
+
+    // ==========================================
+    // SUB-PAGE 3: จัดการผู้ใช้งาน (Admin)
+    // ==========================================
+    async function loadUsersTable() {
+      try {
+        const res = await apiGet('getUsersList', { pin: currentUser.pin });
+        if (res.success) renderUsersTable(res.users);
+      } catch (err) {}
+    }
+
+    function renderUsersTable(users) {
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = '';
+      users.forEach(u => {
+        tbody.innerHTML += `
+          <tr>
+            <td class="py-2.5 px-3 font-mono font-bold text-purple-700">${u.pin}</td>
+            <td class="py-2.5 px-3 font-medium">${u.name}</td>
+            <td class="py-2.5 px-3">
+              <span class="text-xs px-2 py-0.5 rounded-full ${u.role === 'Admin' ? 'bg-purple-100 text-purple-700 font-bold' : 'bg-gray-100 text-gray-600'}">${u.role}</span>
+            </td>
+            <td class="py-2.5 px-3 text-right">
+              ${u.pin !== '3103' ? `
+                <button onclick="handleDeleteUser('${u.pin}', '${u.name}')" class="text-red-500 hover:text-red-700 text-xs font-semibold">
+                  <i class="fa-solid fa-trash"></i> ลบ
+                </button>
+              ` : '<span class="text-[11px] text-gray-400">แอดมินหลัก</span>'}
+            </td>
+          </tr>
+        `;
+      });
+    }
+
+    async function handleAddUser(e) {
+      e.preventDefault();
+      const newPin = document.getElementById('addUserPin').value.trim();
+      const newName = document.getElementById('addUserName').value.trim();
+
+      Swal.fire({ title: 'กำลังเพิ่มผู้ใช้งาน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      try {
+        const res = await apiPost('addUser', { adminPin: currentUser.pin, newPin, newName, newRole: 'Staff' });
+        Swal.close();
+        if (res.success) {
+          renderUsersTable(res.users);
+          document.getElementById('addUserPin').value = '';
+          document.getElementById('addUserName').value = '';
+          Swal.fire({ icon: 'success', title: 'เพิ่มรหัส PIN เรียบร้อย', timer: 1400, showConfirmButton: false });
+        } else {
+          Swal.fire('ไม่สามารถเพิ่มได้', res.message, 'warning');
+        }
+      } catch (err) {
+        Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+      }
+    }
+
+    function handleDeleteUser(targetPin, name) {
+      Swal.fire({
+        title: `ลบรหัสของ ${name}?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'ลบผู้ใช้งาน',
+        cancelButtonText: 'ยกเลิก'
+      }).then(async result => {
+        if (result.isConfirmed) {
+          try {
+            const res = await apiPost('deleteUser', { adminPin: currentUser.pin, targetPin });
+            if (res.success) {
+              renderUsersTable(res.users);
+              Swal.fire({ icon: 'success', title: 'ลบเรียบร้อยแล้ว', timer: 1200, showConfirmButton: false });
+            }
+          } catch (err) {
+            Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>
