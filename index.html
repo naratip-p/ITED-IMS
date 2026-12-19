@@ -1522,13 +1522,13 @@
         container.innerHTML += `
           <button type="button" onclick="selectStockCategory('${meta.key}')" class="card-lift relative overflow-hidden text-left rounded-[22px] p-4 sm:p-5 text-white bg-gradient-to-br ${meta.grad} shadow-lg ${meta.shadow} border-2 ${ringClass}">
             <div class="absolute -top-8 -left-8 w-24 h-24 rounded-full bg-white/15 blur-xl pointer-events-none"></div>
-            <i class="fa-solid ${meta.fa} absolute -right-2 -bottom-2 text-6xl text-white/12 pointer-events-none"></i>
+            <i class="fa-solid ${meta.fa} absolute -right-2 -bottom-2 text-5xl sm:text-6xl text-white pointer-events-none" style="opacity: 0.14;"></i>
             <div class="relative z-10 flex flex-col justify-between h-full gap-2.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center text-lg shadow-inner">${meta.icon}</span>
-                <span class="bg-white/22 backdrop-blur-md border border-white/20 text-[11px] font-bold px-2.5 py-0.5 rounded-full">${count} รายการ</span>
+                <span class="bg-white/20 backdrop-blur-md border border-white/25 text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0">${count} รายการ</span>
               </div>
-              <div class="font-bold text-xs sm:text-sm leading-snug mt-1">${meta.label}</div>
+              <div class="font-bold text-[13px] sm:text-sm leading-snug mt-1 pr-5 drop-shadow-sm">${meta.label}</div>
             </div>
           </button>
         `;
